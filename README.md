@@ -1,67 +1,38 @@
-# Verity ML Service
+# Verity ML Service (`Verity-ml-services` v2.0)
 
-FastAPI-powered machine learning and RAG (Retrieval-Augmented Generation) backend service for **Verity — RAG-Powered Academic Query Assistant**.
+FastAPI + ChromaDB Retrieval-Augmented Generation (RAG) & Academic Intelligence microservice for **Verity**.
 
-## Features
+## Core Optimizations & Capabilities
 
-- **FastAPI** framework for high-performance REST APIs
-- **RAG Pipeline** powered by LangChain
-- **Vector Search** with ChromaDB and Sentence Transformers / OpenAI embeddings
-- **Document Ingestion** supporting PDF, DOCX, and PPTX formats
+- **Vectorized `mmh3` + NumPy Embeddings & LRU Cache**: C-speed MurmurHash3 + `float32` L2-normalized vectors with bounded TTL/LRU query & study caches invalidated automatically on re-ingest or deletion.
+- **Non-Blocking Async Execution**: CPU/disk/LLM tasks offloaded via `asyncio.to_thread` with per-`(userId, fileId)` locks and per-user sliding-window rate limiting (`429`).
+- **Hybrid BM25 + Dense RRF + MMR Re-Ranking**: Combines ChromaDB cosine retrieval with BM25 lexical saturation, bigram phrase boosts, Reciprocal Rank Fusion (RRF), and Maximal Marginal Relevance ($\lambda=0.75$) diversification.
+- **Table & Formula-Aware `.md` Extraction**: Preserves DOCX/PPTX tables in document order as Markdown pipe tables alongside `<!-- VERITY_PAGE: N -->` markers.
+- **Rich Study & Evaluation Endpoints**:
+  - Multi-file cross-document RAG (`POST /ask/multi`)
+  - Real-time SSE token streaming (`POST /ask/stream`)
+  - Adaptive 4-option MCQ quiz generator (`POST /quiz`)
+  - Revision cheat-sheet, key takeaways & technical glossary (`POST /summarize`)
+  - Question-bank auto-extractor & grounded solver (`POST /question-bank`)
+  - Automated 6-metric RAG benchmark (`POST /evaluate`)
+  - Answer helpfulness feedback & live telemetry (`POST /feedback`, `GET /metrics`)
 
-## Tech Stack
+## Endpoints
 
-- **Framework**: FastAPI, Uvicorn
-- **RAG & Orchestration**: LangChain, LangChain-OpenAI, LangChain-Community
-- **Vector Store**: ChromaDB
-- **Embeddings**: Sentence-Transformers / OpenAI Embeddings
-- **Document Parsers**: PyPDF, python-docx, python-pptx
-- **Data Validation**: Pydantic
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.11+
-- Virtual environment tool (`venv`)
-
-### Installation
-
-1. Create and activate a virtual environment:
-
-   ```bash
-   # Windows
-   python -m venv venv
-   .\venv\Scripts\activate
-
-   # Linux/macOS
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Setup environment variables:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Run the development server:
-
-   ```bash
-   uvicorn main:app --reload --port 8000
-   ```
-
-5. Access interactive API documentation:
-   - Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
-   - ReDoc: [http://localhost:8000/redoc](http://localhost:8000/redoc)
-
-## API Endpoints
-
-- `GET /health`: Health check endpoint.
-- *(More routers for document ingestion and querying will be mounted under `/ingest` and `/query`)*
+| Method & Path | Auth | Description |
+| --- | --- | --- |
+| `GET /health` | Public | Readiness & active provider status |
+| `GET /metrics` | `X-Internal-API-Key` | Latency percentiles, cache hit rate, `no_match` & vector stats |
+| `POST /convert` | `X-Internal-API-Key` | Magic-byte verified `.pdf`/`.docx`/`.pptx`/`.txt` -> `<!-- VERITY_PAGE: N -->` `.md` |
+| `POST /ingest` | `X-Internal-API-Key` | Chunk, embed, and upsert page-anchored markdown into ChromaDB |
+| `POST /analyze` | `X-Internal-API-Key` | Detect subject, purpose, and page-ranged topics |
+| `POST /cards` | `X-Internal-API-Key` | Generate grounded Q&A study cards with `sourcePage` |
+| `POST /quiz` | `X-Internal-API-Key` | Generate grounded 4-option MCQs with explanations & difficulty |
+| `POST /summarize` | `X-Internal-API-Key` | Generate revision cheat-sheet, takeaways, glossary & study time |
+| `POST /ask` | `X-Internal-API-Key` | Hybrid RRF+MMR grounded answer with `[p.N]` citations or `no_match` |
+| `POST /ask/multi` | `X-Internal-API-Key` | Multi-file subject RAG citing `[FileName, p.N]` across learner files |
+| `POST /ask/stream` | `X-Internal-API-Key` | Server-Sent Events (`text/event-stream`) grounded RAG streaming |
+| `POST /question-bank` | `X-Internal-API-Key` | Extract exam questions and solve strictly from supporting files |
+| `POST /evaluate` | `X-Internal-API-Key` | Compute Hit Rate, Citation Accuracy, Groundedness, Refusal & Latency |
+| `POST /feedback` | `X-Internal-API-Key` | Record learner helpful/unhelpful rating |
+| `DELETE /files/{fileId}?userId=...` | `X-Internal-API-Key` | Cascade delete a user's file vectors & invalidate cache |

@@ -11,14 +11,18 @@ env.bak/
 venv.bak/
 .venv/
 
-# Environment
+# Environment Secrets (Rule #3)
 .env
+.env.*
 *.env
 !.env.example
 
-# Vector DB & Storage
+# Vector DB & Local Storage (Rule #3)
 chroma/
 .chroma/
+storage/
+uploads/
+.cache/
 
 # IDE & OS
 .vscode/
