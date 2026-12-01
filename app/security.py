@@ -66,7 +66,7 @@ class SecurityGuardMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if path in ("/ingest", "/analyze", "/question-bank"):
             max_bytes = MAX_INGEST_BYTES
-        elif path == "/convert":
+        elif path in ("/convert", "/transcribe"):
             max_bytes = MAX_CONVERT_BYTES
         else:
             max_bytes = MAX_JSON_BYTES

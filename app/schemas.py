@@ -397,3 +397,8 @@ class DeleteVectorsResponse(BaseModel):
     status: Literal["deleted"] = "deleted"
     fileId: str
     deletedCount: int
+
+
+class TranscribeResponse(BaseModel):
+    text: str
+    provider: str = "openai"

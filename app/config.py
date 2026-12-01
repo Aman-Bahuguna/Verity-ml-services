@@ -34,6 +34,7 @@ class Settings(BaseModel):
     openai_api_key: Optional[str] = Field(default=None)
     openai_base_url: Optional[str] = Field(default=None)
     openai_model: str = Field(default="gpt-4o-mini")
+    openai_stt_model: str = Field(default="whisper-1")
     openai_embedding_model: str = Field(default="text-embedding-3-small")
 
     ollama_base_url: Optional[str] = Field(default=None)
@@ -80,6 +81,7 @@ def load_settings(environ: Optional[dict[str, str]] = None) -> Settings:
             openai_api_key=src.get("OPENAI_API_KEY") or None,
             openai_base_url=src.get("OPENAI_BASE_URL") or None,
             openai_model=src.get("OPENAI_MODEL", "gpt-4o-mini"),
+            openai_stt_model=src.get("OPENAI_STT_MODEL", "whisper-1"),
             openai_embedding_model=src.get("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
             ollama_base_url=src.get("OLLAMA_BASE_URL") or None,
             ollama_model=src.get("OLLAMA_MODEL", "llama3.2"),

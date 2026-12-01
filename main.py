@@ -1,8 +1,11 @@
 import asyncio
+import io
 import logging
+import os
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Path, Query, Request, UploadFile
+from openai import OpenAI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -39,6 +42,8 @@ from app.schemas import (
     QuizResponse,
     SummaryRequest,
     SummaryResponse,
+    TranscribeResponse,
+    sanitize_text,
     validate_object_id,
 )
 from app.security import SecurityGuardMiddleware, make_internal_auth_dependency
@@ -119,6 +124,66 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
             return await asyncio.to_thread(convert_bytes_to_markdown, data, file.filename or "document.txt")
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    ALLOWED_AUDIO_EXTS = {".webm", ".wav", ".mp3", ".m4a", ".mp4", ".ogg", ".oga", ".flac"}
+    MAX_AUDIO_BYTES = 20 * 1024 * 1024
+
+    def _transcribe_audio_bytes(data: bytes, filename: str, language: Optional[str]) -> tuple[str, str]:
+        if not data:
+            raise ValueError("Audio file is empty.")
+        if len(data) > MAX_AUDIO_BYTES:
+            raise ValueError("Audio file exceeds 20 MB limit.")
+
+        safe_name = os.path.basename(filename or "recording.webm")
+        _, ext = os.path.splitext(safe_name.lower())
+        if ext not in ALLOWED_AUDIO_EXTS:
+            safe_name = "recording.webm"
+
+        if cfg.has_valid_openai_key:
+            stt_client = OpenAI(
+                api_key=cfg.openai_api_key,
+                base_url=cfg.openai_base_url,
+                timeout=35.0,
+            )
+            audio_buf = io.BytesIO(data)
+            audio_buf.name = safe_name
+            kwargs = {"model": cfg.openai_stt_model, "file": audio_buf}
+            if language:
+                kwargs["language"] = language[:12]
+            resp = stt_client.audio.transcriptions.create(**kwargs)
+            return sanitize_text(getattr(resp, "text", "") or ""), f"openai:{cfg.openai_stt_model}"
+
+        raise RuntimeError(
+            "Speech-to-text requires OPENAI_API_KEY (or a Whisper-compatible endpoint) configured in ml-service."
+        )
+
+    @application.post("/transcribe", response_model=TranscribeResponse, dependencies=[Depends(require_internal_key)])
+    async def transcribe_audio(
+        file: UploadFile = File(...),
+        userId: Optional[str] = Form(default=None),
+        language: Optional[str] = Form(default=None),
+    ):
+        if userId:
+            try:
+                clean_uid = validate_object_id(userId, "userId")
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            _enforce_user_rate(clean_uid)
+
+        data = await file.read()
+        try:
+            text, provider = await asyncio.to_thread(
+                _transcribe_audio_bytes,
+                data,
+                file.filename or "recording.webm",
+                language,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        return TranscribeResponse(text=text, provider=provider)
 
     @application.post("/ingest", response_model=IngestResponse, dependencies=[Depends(require_internal_key)])
     async def ingest(payload: IngestRequest):
